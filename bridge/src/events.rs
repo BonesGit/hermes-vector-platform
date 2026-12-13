@@ -413,9 +413,14 @@ pub struct MessageEventData {
     #[serde(default)]
     pub is_file: bool,
     /// Set when the sidecar's Vector slash-command handler forwarded this
-    /// invocation. Adapter mention-gates skip it; people-gate still applies.
+    /// invocation. Concord still requires a bot tag, @mention, or reply.
     #[serde(default, skip_serializing_if = "is_false")]
     pub is_command: bool,
+    /// Vector `bot` tags on this message, as npubs. Non-empty means the
+    /// picker routed the command to these bots. Empty is an untagged
+    /// broadcast, which Concord does not run on every bot.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub addressed_bots: Vec<String>,
     #[serde(default)]
     pub text: String,
     #[serde(default)]
@@ -469,6 +474,7 @@ pub(crate) fn map_incoming(incoming: &IncomingMessage) -> Option<MessageEventDat
         is_mine: incoming.is_mine(),
         is_file: has_files,
         is_command: false,
+        addressed_bots: incoming.message.addressed_bots.clone(),
         text: incoming.text().to_string(),
         reply_to: incoming.message.replied_to.clone(),
         reply_to_text: incoming.message.replied_to_content.clone(),
@@ -1215,6 +1221,7 @@ mod tests {
                 is_mine: false,
                 is_file: false,
                 is_command: false,
+                addressed_bots: vec![],
                 text: "hello".into(),
                 reply_to: "parent-id".into(),
                 reply_to_text: Some("quoted".into()),
@@ -1233,6 +1240,28 @@ mod tests {
         assert_eq!(payload["data"]["reply_to_text"], "quoted");
         assert_eq!(payload["data"]["at_ms"], 1_785_979_414_499u64);
         assert!(payload["data"].get("is_command").is_none());
+        assert!(payload["data"].get("addressed_bots").is_none());
+    }
+
+    #[test]
+    fn maps_addressed_bots() {
+        let mut msg = incoming(
+            "deadbeef",
+            "npub1peer",
+            Some("npub1from"),
+            "/new",
+            false,
+            true,
+            false,
+        );
+        msg.message.addressed_bots = vec!["npub1bot".into(), "npub1bot".into()];
+        let data = map_incoming(&msg).expect("mapped");
+        assert_eq!(data.addressed_bots, vec!["npub1bot", "npub1bot"]);
+        let payload: Value = serde_json::from_str(&data.sse_item().payload).unwrap();
+        assert_eq!(
+            payload["data"]["addressed_bots"],
+            json!(["npub1bot", "npub1bot"])
+        );
     }
 
     #[test]

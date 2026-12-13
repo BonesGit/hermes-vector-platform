@@ -180,7 +180,7 @@ pub(crate) fn forward_slash(state: &AppState, incoming: &IncomingMessage) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::Value;
+    use serde_json::{json, Value};
     use std::time::Duration;
     use vector_sdk::Message;
 
@@ -267,6 +267,20 @@ mod tests {
         assert_eq!(payload["data"]["text"], "/new sprint planning");
         assert_eq!(payload["data"]["is_command"], true);
         assert_eq!(payload["data"]["is_group"], false);
+    }
+
+    #[test]
+    fn slash_forward_keeps_addressed_bots() {
+        let state = AppState::new("tok".into(), Duration::from_secs(30), None);
+        let mut rx = state.events().connect(None);
+        let mut msg = incoming("/new sprint planning", true);
+        msg.message.addressed_bots = vec!["npub1me".into()];
+        forward_slash(&state, &msg);
+        let item = rx.try_recv().expect("sse item");
+        let payload: Value = serde_json::from_str(&item.payload).unwrap();
+        assert_eq!(payload["data"]["is_command"], true);
+        assert_eq!(payload["data"]["addressed_bots"], json!(["npub1me"]));
+        assert_eq!(payload["data"]["text"], "/new sprint planning");
     }
 
     #[test]

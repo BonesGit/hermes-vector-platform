@@ -201,6 +201,7 @@ _INTERNAL_EXPORTS = {
         '_group_file_pending_path',
         '_group_file_pointer_path',
         '_reply_to_bot',
+        '_addressed_to_bot',
         '_home_operator_npub',
         '_format_joined_notice',
         '_format_pending_invites',
@@ -2348,7 +2349,9 @@ def register(ctx) -> None:
             "Markdown is rendered. Keep replies concise. "
             "DMs are 1:1. Community channels are mention-gated: only reply when "
             "someone @mentions you (npub or display name), replies to your "
-            "message, or sends a Vector slash command (/approve, /deny, /new). "
+            "message, or the Vector picker addresses a slash command to you "
+            "(/approve, /deny, /new). A bare slash command in a channel is "
+            "not yours. "
             "@everyone is not a mention. Group chat_id is a 64-char "
             "hex channel id."
         ),

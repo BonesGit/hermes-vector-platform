@@ -405,6 +405,16 @@ class TestGroupSlashCommand:
         assert not vector_adapter._group_slash_command("/path/to/file")
         assert not vector_adapter._group_slash_command("")
 
+    def test_addressed_to_this_bot(self):
+        assert vector_adapter._addressed_to_bot([NPUB], NPUB)
+        assert vector_adapter._addressed_to_bot(
+            ["npub1other", NPUB], NPUB
+        )
+        assert not vector_adapter._addressed_to_bot([], NPUB)
+        assert not vector_adapter._addressed_to_bot([PEER_NPUB], NPUB)
+        assert not vector_adapter._addressed_to_bot(None, NPUB)
+        assert not vector_adapter._addressed_to_bot([NPUB], None)
+
 
 class TestBlockCommandParse:
     def test_parse_block_variants(self):
@@ -2257,7 +2267,7 @@ class TestInboundMapping:
         )
         assert captured == []
 
-    def test_group_approve_without_mention_dispatches(self, monkeypatch, tmp_path):
+    def test_group_untagged_slash_does_not_dispatch(self, monkeypatch, tmp_path):
         adapter = _make_adapter(
             monkeypatch, tmp_path, npub=NPUB, allowed_users=PEER_NPUB
         )
@@ -2278,12 +2288,112 @@ class TestInboundMapping:
                 )
             )
         )
+        assert captured == []
+
+    def test_group_addressed_slash_dispatches(self, monkeypatch, tmp_path):
+        adapter = _make_adapter(
+            monkeypatch, tmp_path, npub=NPUB, allowed_users=PEER_NPUB
+        )
+        captured = []
+
+        async def capture(event):
+            captured.append(event)
+
+        adapter.handle_message = capture  # type: ignore[method-assign]
+        asyncio.run(
+            adapter._handle_message_event(
+                _message_event(
+                    PEER_NPUB,
+                    "/approve session",
+                    msg_id="g-approve",
+                    is_group=True,
+                    chat_id=CHANNEL_ID,
+                    is_command=True,
+                    addressed_bots=[NPUB],
+                )
+            )
+        )
         assert len(captured) == 1
         assert captured[0].text == "/approve session"
         assert captured[0].source.chat_type == "group"
         assert captured[0].source.role_authorized is True
 
-    def test_group_deny_and_approve_args_without_mention(self, monkeypatch, tmp_path):
+    def test_group_slash_for_other_bot_does_not_dispatch(self, monkeypatch, tmp_path):
+        adapter = _make_adapter(
+            monkeypatch, tmp_path, npub=NPUB, allowed_users=PEER_NPUB
+        )
+        captured = []
+
+        async def capture(event):
+            captured.append(event)
+
+        adapter.handle_message = capture  # type: ignore[method-assign]
+        asyncio.run(
+            adapter._handle_message_event(
+                _message_event(
+                    PEER_NPUB,
+                    "/new",
+                    msg_id="g-other-bot",
+                    is_group=True,
+                    chat_id=CHANNEL_ID,
+                    is_command=True,
+                    addressed_bots=[PEER_NPUB],
+                )
+            )
+        )
+        assert captured == []
+
+    def test_group_typed_slash_mention_dispatches(self, monkeypatch, tmp_path):
+        adapter = _make_adapter(
+            monkeypatch, tmp_path, npub=NPUB, allowed_users=PEER_NPUB, bot_name="Hermes"
+        )
+        captured = []
+
+        async def capture(event):
+            captured.append(event)
+
+        adapter.handle_message = capture  # type: ignore[method-assign]
+        asyncio.run(
+            adapter._handle_message_event(
+                _message_event(
+                    PEER_NPUB,
+                    "/new sprint planning @Hermes",
+                    msg_id="g-new-mention",
+                    is_group=True,
+                    chat_id=CHANNEL_ID,
+                )
+            )
+        )
+        assert len(captured) == 1
+        assert captured[0].text == "/new sprint planning @Hermes"
+
+    def test_group_typed_slash_reply_dispatches(self, monkeypatch, tmp_path):
+        adapter = _make_adapter(
+            monkeypatch, tmp_path, npub=NPUB, allowed_users=PEER_NPUB
+        )
+        adapter._record_sent_message("bot-msg-1")
+        captured = []
+
+        async def capture(event):
+            captured.append(event)
+
+        adapter.handle_message = capture  # type: ignore[method-assign]
+        asyncio.run(
+            adapter._handle_message_event(
+                _message_event(
+                    PEER_NPUB,
+                    "/deny too broad",
+                    msg_id="g-deny-reply",
+                    is_group=True,
+                    chat_id=CHANNEL_ID,
+                    reply_to="bot-msg-1",
+                )
+            )
+        )
+        assert len(captured) == 1
+        assert captured[0].text == "/deny too broad"
+
+    def test_group_deny_and_approve_args_when_addressed(self, monkeypatch, tmp_path):
         adapter = _make_adapter(
             monkeypatch, tmp_path, npub=NPUB, allowed_users=PEER_NPUB
         )
@@ -2310,6 +2420,7 @@ class TestInboundMapping:
                         msg_id=msg_id,
                         is_group=True,
                         chat_id=CHANNEL_ID,
+                        addressed_bots=[NPUB],
                     )
                 )
             )
@@ -2339,7 +2450,9 @@ class TestInboundMapping:
         )
         assert captured == []
 
-    def test_group_is_command_flag_without_mention(self, monkeypatch, tmp_path):
+    def test_group_is_command_flag_without_address_does_not_dispatch(
+        self, monkeypatch, tmp_path
+    ):
         adapter = _make_adapter(
             monkeypatch, tmp_path, npub=NPUB, allowed_users=PEER_NPUB
         )
@@ -2361,8 +2474,7 @@ class TestInboundMapping:
                 )
             )
         )
-        assert len(captured) == 1
-        assert captured[0].text == "/approve always"
+        assert captured == []
 
     def test_group_unauthorized_slash_still_dropped(self, monkeypatch, tmp_path):
         adapter = _make_adapter(
@@ -2383,6 +2495,7 @@ class TestInboundMapping:
                     is_group=True,
                     chat_id=CHANNEL_ID,
                     is_command=True,
+                    addressed_bots=[NPUB],
                 )
             )
         )

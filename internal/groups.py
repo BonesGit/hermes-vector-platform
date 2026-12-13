@@ -115,12 +115,13 @@ _INVITE_COMMAND_RE = re.compile(
 )
 
 def _group_slash_command(text: str, *, is_command: bool = False) -> bool:
-    """True when a group message is a registered Hermes slash command.
+    """True when text is a registered Hermes slash command.
 
-    Native Vector picker invocations are forwarded with ``is_command``. Typed
-    ``/approve``, ``/deny``, and ``/new`` also bypass the mention gate so an
-    approval prompt is answerable in-channel and a chat can start fresh.
-    The people-gate still applies.
+    This does not admit the message. In a Concord channel a command still
+    needs Vector's ``bot`` tag, an @mention, or a reply to this bot — otherwise
+    every bot in the room would run ``/approve`` and ``/new``. ``is_command``
+    is the sidecar's picker forward, kept so a file reply that is only a
+    command still starts a turn once one of those gates has passed.
     """
     if is_command:
         return True
@@ -294,6 +295,20 @@ def _group_file_pointer_path(msg_id: str) -> Path:
 def _reply_to_bot(reply_to: Optional[str], sent_ids) -> bool:
     rid = (reply_to or "").strip()
     return bool(rid) and rid in sent_ids
+
+def _addressed_to_bot(addressed, bot_npub: Optional[str]) -> bool:
+    """True when Vector's ``bot`` tag routes this message to ``bot_npub``.
+
+    The picker attaches that tag so a shared command name (``/new``,
+    ``/approve``) runs on one bot. An empty list is an untagged broadcast.
+    """
+    me = normalize_npub(bot_npub or "") if bot_npub else None
+    if not me or not isinstance(addressed, (list, tuple)):
+        return False
+    for item in addressed:
+        if normalize_npub(str(item or "")) == me:
+            return True
+    return False
 
 def _home_operator_npub() -> Optional[str]:
     """VECTOR_HOME_CHANNEL as npub, or None."""

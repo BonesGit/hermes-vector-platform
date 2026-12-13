@@ -12,8 +12,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`/new [name]` on the Vector slash picker.** Kind 10304 now publishes
   `/new` with an optional session title. The sidecar forwards the original
   text (`/new`, `/new sprint planning`) and Hermes starts a fresh session.
-  Concord channels admit it without an @mention; the people-gate still
-  applies. Rebuild the sidecar so the picker updates.
+  In a Concord channel it runs only when the picker addresses this bot, the
+  text @mentions this bot, or the message replies to one of this bot's
+  messages. Rebuild the sidecar so the picker and the `bot` tag are current.
+
+### Fixed
+
+- **Concord slash commands are no longer a room-wide broadcast.** `/approve`,
+  `/deny`, and `/new` — from the picker or typed — start a turn only when
+  Vector's `bot` tag names this bot, the text @mentions this bot, or the
+  message replies to one of this bot's messages. An untagged command in a
+  channel with two bots no longer runs on both.
 
 ## [0.6.2] — 2026-11-26
 

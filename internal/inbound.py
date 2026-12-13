@@ -29,6 +29,7 @@ from .groups import (
     _group_file_pending_path,
     _group_file_pointer_path,
     _group_sender_is_authorized,
+    _addressed_to_bot,
     _group_slash_command,
     _is_superseded_replay,
     _mention_remainder,
@@ -407,12 +408,16 @@ class InboundDispatcher:
 
         reply_to = str(msg_data.get("reply_to") or "")
         is_command = bool(msg_data.get("is_command"))
+        # Slash commands are not a room broadcast. Picker invocations carry
+        # Vector's bot tag; typed ones need an @mention or a reply to us.
         if (
             not _mentions_bot(text, bot_npub, self.adapter.bot_name)
             and not _reply_to_bot(reply_to, self.adapter._sent_message_ids)
-            and not _group_slash_command(text, is_command=is_command)
+            and not _addressed_to_bot(msg_data.get("addressed_bots"), bot_npub)
         ):
-            logger.debug("Vector: drop group message (no mention) id=%s", msg_id[:16])
+            logger.debug(
+                "Vector: drop group message (not addressed) id=%s", msg_id[:16]
+            )
             return
 
         if not _group_sender_is_authorized(peer, channel_id):

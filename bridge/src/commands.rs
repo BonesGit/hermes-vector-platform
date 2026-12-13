@@ -1,9 +1,11 @@
-//! Hermes `/approve` and `/deny` on Vector's kind-10304 picker.
+//! Hermes `/approve`, `/deny`, and `/new` on Vector's kind-10304 picker.
 //!
 //! Vector's SDK consumes a matched `/command` before `BotEvent::Message`, so
-//! we register these two commands and SSE-forward the original invocation
-//! text. A trailing optional string swallows the rest of the line
-//! (`/approve all session` stays one arg).
+//! we register these commands and SSE-forward the original invocation text.
+//! Hermes owns what they do (`/new [name]` starts a fresh session and uses
+//! the optional name as its title). A trailing optional string swallows the
+//! rest of the line (`/approve all session` and `/new sprint planning` each
+//! stay one arg).
 
 use vector_sdk::vector_core::bot_interface::{self, ArgSpec, ArgType, BotManifest, CommandSpec};
 use vector_sdk::{IncomingMessage, VectorBot};
@@ -33,6 +35,11 @@ const HERMES_SLASH_COMMANDS: &[SlashSpec] = &[
         name: "deny",
         description: "Deny a pending dangerous command",
         tail: Some(("reason", "all, and/or a reason relayed to the agent")),
+    },
+    SlashSpec {
+        name: "new",
+        description: "Start a fresh session and clear this chat's history",
+        tail: Some(("name", "Optional session title")),
     },
 ];
 
@@ -219,7 +226,7 @@ mod tests {
             }
         }
         let names: Vec<_> = HERMES_SLASH_COMMANDS.iter().map(|s| s.name).collect();
-        assert_eq!(names, ["approve", "deny"]);
+        assert_eq!(names, ["approve", "deny", "new"]);
         assert!(HERMES_SLASH_COMMANDS.iter().all(|s| s.tail.is_some()));
     }
 
@@ -230,7 +237,7 @@ mod tests {
             commands: command_specs(),
         };
         manifest.validate().expect("manifest");
-        assert_eq!(manifest.commands.len(), 2);
+        assert_eq!(manifest.commands.len(), 3);
         assert_eq!(manifest.commands[0].args.len(), 1);
         assert!(!manifest.commands[0].args[0].required);
         assert_eq!(manifest.commands[0].args[0].arg_type, ArgType::String);
@@ -248,6 +255,18 @@ mod tests {
         assert_eq!(payload["data"]["is_command"], true);
         assert_eq!(payload["data"]["is_group"], false);
         assert_eq!(payload["data"]["npub"], "npub1from");
+    }
+
+    #[test]
+    fn slash_forward_keeps_new_title() {
+        let state = AppState::new("tok".into(), Duration::from_secs(30), None);
+        let mut rx = state.events().connect(None);
+        forward_slash(&state, &incoming("/new sprint planning", false));
+        let item = rx.try_recv().expect("sse item");
+        let payload: Value = serde_json::from_str(&item.payload).unwrap();
+        assert_eq!(payload["data"]["text"], "/new sprint planning");
+        assert_eq!(payload["data"]["is_command"], true);
+        assert_eq!(payload["data"]["is_group"], false);
     }
 
     #[test]

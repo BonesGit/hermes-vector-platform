@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`/new [name]` on the Vector slash picker.** Kind 10304 now publishes
+  `/new` with an optional session title. The sidecar forwards the original
+  text (`/new`, `/new sprint planning`) and Hermes starts a fresh session.
+  Concord channels admit it without an @mention; the people-gate still
+  applies. Rebuild the sidecar so the picker updates.
+
 ## [0.6.2] — 2026-11-26
 
 Includes a new sidecar (hardened icon/banner validation and updated TLS/URL

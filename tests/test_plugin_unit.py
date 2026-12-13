@@ -382,6 +382,9 @@ class TestGroupSlashCommand:
         assert vector_adapter._group_slash_command("/APPROVE")
         assert vector_adapter._group_slash_command("/deny")
         assert vector_adapter._group_slash_command("/deny all too risky")
+        assert vector_adapter._group_slash_command("/new")
+        assert vector_adapter._group_slash_command("/new sprint planning")
+        assert vector_adapter._group_slash_command("/NEW")
 
     def test_non_approval_commands_are_not_bypasses(self):
         assert not vector_adapter._group_slash_command("/yolo")
@@ -2295,6 +2298,8 @@ class TestInboundMapping:
             ("/approve always", "g-approve-always"),
             ("/approve all session", "g-approve-all-session"),
             ("/deny all", "g-deny-all"),
+            ("/new", "g-new"),
+            ("/new sprint planning", "g-new-titled"),
         ):
             captured.clear()
             asyncio.run(

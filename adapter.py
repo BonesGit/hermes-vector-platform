@@ -2348,7 +2348,7 @@ def register(ctx) -> None:
             "Markdown is rendered. Keep replies concise. "
             "DMs are 1:1. Community channels are mention-gated: only reply when "
             "someone @mentions you (npub or display name), replies to your "
-            "message, or sends a Vector slash command (/approve, /deny). "
+            "message, or sends a Vector slash command (/approve, /deny, /new). "
             "@everyone is not a mention. Group chat_id is a 64-char "
             "hex channel id."
         ),

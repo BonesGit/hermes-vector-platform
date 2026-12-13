@@ -102,7 +102,7 @@ def _group_allow_all_chats() -> set:
     """People-gate: VECTOR_GROUP_ALLOW_ALL channel ids (any member, mention-only)."""
     return _channel_ids_from_env("VECTOR_GROUP_ALLOW_ALL")
 
-_VECTOR_SLASH_COMMANDS = frozenset({"approve", "deny"})
+_VECTOR_SLASH_COMMANDS = frozenset({"approve", "deny", "new"})
 
 _BLOCK_COMMAND_RE = re.compile(
     r"^/(block|unblock|blocked)(?:\s+(\S+))?\s*$",
@@ -118,8 +118,9 @@ def _group_slash_command(text: str, *, is_command: bool = False) -> bool:
     """True when a group message is a registered Hermes slash command.
 
     Native Vector picker invocations are forwarded with ``is_command``. Typed
-    ``/approve`` / ``/deny`` also bypass the mention gate so an approval prompt
-    is answerable in-channel. The people-gate still applies.
+    ``/approve``, ``/deny``, and ``/new`` also bypass the mention gate so an
+    approval prompt is answerable in-channel and a chat can start fresh.
+    The people-gate still applies.
     """
     if is_command:
         return True

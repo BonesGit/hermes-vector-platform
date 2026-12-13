@@ -146,7 +146,7 @@ vector:
   reactions: false                   # 👀/✅/❌ on the triggering DM; default off
   compress_images: true              # fit/strip bot-sent pictures; false = send bytes unchanged
   missed_react: true                 # ❌ on DMs that arrived while the sidecar was down
-  slash_commands: true               # Vector / picker (kind 10304); typed /approve still works
+  slash_commands: true               # Vector / picker (kind 10304); typed /approve and /new still work
   replay:                            # how much backlog a reconnect is allowed to cost
     max_messages: 5                  # items replayed per reconnect, newest first; 0 = never replay
     max_age_secs: 600                # skip messages older than this; 0 = no age limit
@@ -230,7 +230,7 @@ Concord communities are E2E encrypted group spaces with channels. A **fresh comm
 
 1. In the Vector app, create a community and **direct-invite** the bot npub (`VECTOR_NPUB`).
 2. The sidecar auto-accepts only if the inviter is in `vector.communities.trusted_inviters` or `VECTOR_ALLOWED_USERS`. Anyone else stays parked (`invite_policy: manual` parks everyone).
-3. Hermes only runs a turn on **@mention** (`@npub1…`, `nostr:npub1…`, `@` plus the bot's published name), **reply to a bot message**, or a **registered slash command** (`/approve`, `/deny`, …). `@everyone` is ignored. That turn sees only the triggering line unless you opt into group history (next paragraph).
+3. Hermes only runs a turn on **@mention** (`@npub1…`, `nostr:npub1…`, `@` plus the bot's published name), **reply to a bot message**, or a **registered slash command** (`/approve`, `/deny`, `/new`, …). `@everyone` is ignored. That turn sees only the triggering line unless you opt into group history (next paragraph).
 4. Who may trigger that turn: `VECTOR_ALLOWED_USERS` (DM list, also groups), `vector.communities.group_allowed_users` (group-only, no DMs), or any member if the channel is in `vector.communities.open_channels`. Hermes session key is `agent:main:vector:group:<channel-hex>`.
 
 **Group history (off by default):** set `vector.group_context.enabled: true` or `VECTOR_GROUP_CONTEXT=1`. On a turn that already passed the mention/reply/slash gate, the adapter fetches the channel page ending at that message (`GET /channels/{id}/history?before_at_ms&before_id`) and attaches it as `channel_context`. The trigger stays the user message. Labels come from the sidecar's local profile cache (`GET /profile?local=true`), not a relay fetch; a missing kind-0 stays a truncated npub. The bot's own lines are `[bot]`. Message text is flattened to one line, and a line that crosses the char budget is clipped. `0` on `max_messages` or `max_chars` means no client cap (the sidecar still returns at most 50 messages). An older sidecar without the history route logs one warning and the turn still runs. This does not start turns for missed chatter and does not change DM sessions.
@@ -254,20 +254,22 @@ AI turn). Extra text on that reply starts a turn with `media_urls`. Set
 ## Slash commands
 
 The sidecar publishes a Vector **kind 10304** command manifest so the app `/`
-picker lists **`/approve` and `/deny` only**. Optional args are a trailing
-string (`/approve session`, `/approve all always`, `/deny all`). The sidecar
-SSE-forwards the original text to Hermes.
+picker lists **`/approve`**, **`/deny`**, and **`/new`**. Optional args are a
+trailing string (`/approve session`, `/approve all always`, `/deny all`,
+`/new sprint planning`). The sidecar SSE-forwards the original text to Hermes,
+which runs the command.
 
 | Command | Arguments |
 |---------|-----------|
 | `/approve` | `once` (default), `session`, `always`, `all`, `all session`, `all always` |
 | `/deny` | optional `all` and/or a reason |
+| `/new` | optional session title. Starts a fresh session (new id, empty history) and titles it when a name is given |
 
 In a Concord channel these do **not** need an @mention (the people-gate still
 applies). Chatter that is not a registered command stays mention-gated.
-`vector.slash_commands: false` skips publishing the picker; typed `/approve` in a
-DM still reaches Hermes as plain text. This is **not** Concord kick/ban/invite
-— those stay operator tools, not room slash commands.
+`vector.slash_commands: false` skips publishing the picker; typed `/approve` or
+`/new` in a DM still reaches Hermes as plain text. This is **not** Concord
+kick/ban/invite — those stay operator tools, not room slash commands.
 
 ## Block list and deletes
 
@@ -365,7 +367,7 @@ If inbound is silent: check `~/.hermes/logs/vector-bridge.log`, that `/health` i
 ## Live community test (manual)
 
 1. Create a community in the Vector app and direct-invite the bot. Confirm `vector-bridge.log` shows `community invite` (auto-join if you are allowlisted). You should get a DM from the bot with `channel_id: <64-hex>` (needed for `vector.communities.open_channels`).
-2. In that channel, `@mention` the bot (or reply to a bot message, or `/approve` / `/deny` from the `/` picker). Hermes session key is `agent:main:vector:group:<channel-hex>`. Unmentioned chatter must not start a turn.
+2. In that channel, `@mention` the bot (or reply to a bot message, or `/approve` / `/deny` / `/new` from the `/` picker). Hermes session key is `agent:main:vector:group:<channel-hex>`. Unmentioned chatter must not start a turn.
 3. Drop a file in the channel (no mention on that send — Vector has none). Default: it is **not** downloaded yet. Reply to that file bubble and `@mention` the bot: mention-only stores it (no turn); add a question in the reply to start a turn with `media_urls`. `vector.communities.download_all: true` saves files on arrival. Ask Hermes to send a file back — it should land in the channel, not a DM.
 4. A random npub inviting the bot into another community must stay parked (not on the whitelist) — no join DM. From the home DM, `/invites` lists it; `/join <community_id>` / `/decline <community_id>` act on it.
 
@@ -395,8 +397,8 @@ Operator checks — use this table and `hermes gateway status`. There is **no** 
 | Sidecar is a stub / no live DMs | `VECTOR_STUB` must **not** be set in the gateway. Production `connect()` strips it. Only HTTP unit tests set it (binds without `VectorBot::build`). |
 | Missed DMs while the sidecar was down | Not sent to the agent. After Ready the sidecar reacts ❌ on allowlisted DMs newer than `sdk/missed-seen.json`. First boot only seeds the cursor. `vector.missed_react: false` disables. Missed **community** messages are ignored (no ❌, no turn). Agent react/unreact and optional 👀/✅/❌ acks: see `vector.reactions`. |
 | DM with no reply, sidecar still up | A dropped SSE stream is replayed from `Last-Event-ID` (256-item window), so this should self-heal. Check `sse_dropped` in `GET /health` — non-zero means events outran the window; `~/.hermes/logs/vector-bridge.log` logs each drop with its id. Undelivered DMs stay unseen in `sdk/missed-seen.json` and get a ❌ on the next sidecar start. |
-| Group messages ignored | The bot must have **joined** (trusted inviter). Then the sender needs `VECTOR_ALLOWED_USERS`, `vector.communities.group_allowed_users`, or the channel in `open_channels`. Mentions (`@bot npub` / `@` display name), a reply to the bot, or a registered slash command (`/approve`, `/deny`, …) are required; `@everyone` is ignored. Pairing is not sent in groups. Group files download when you **reply to the file and @mention** the bot (or set `download_all: true`). |
-| Slash `/approve` missing from the Vector picker | Sidecar must be rebuilt after this feature (`hermes gateway setup` / `cargo build --release` in `bridge/`). `vector.slash_commands` must not be `false`. Kind-10304 publishes in the background after `BotEvent::Ready` (does not block gateway start). Type `/` in a chat with the bot. Typed `/approve` in a DM works even without the picker. |
+| Group messages ignored | The bot must have **joined** (trusted inviter). Then the sender needs `VECTOR_ALLOWED_USERS`, `vector.communities.group_allowed_users`, or the channel in `open_channels`. Mentions (`@bot npub` / `@` display name), a reply to the bot, or a registered slash command (`/approve`, `/deny`, `/new`, …) are required; `@everyone` is ignored. Pairing is not sent in groups. Group files download when you **reply to the file and @mention** the bot (or set `download_all: true`). |
+| Slash `/approve` or `/new` missing from the Vector picker | Sidecar must be rebuilt after this feature (`hermes gateway setup` / `cargo build --release` in `bridge/`). `vector.slash_commands` must not be `false`. Kind-10304 publishes in the background after `BotEvent::Ready` (does not block gateway start). Type `/` in a chat with the bot. Typed `/approve` and `/new` in a DM work even without the picker. |
 | Bot not joining a community | Inviter npub must be in `trusted_inviters` or `VECTOR_ALLOWED_USERS`. `invite_policy: manual` parks all invites. Parked invites do not ping home — type `/invites` in the `VECTOR_HOME_CHANNEL` DM, or check `/health` `pending_invites`. |
 | Cron `deliver=vector` fails | Gateway must be running. Cron reads `~/.hermes/runtime/vector-sidecar.json` (`0600`, port + token). |
 | Gateway / sidecar status | `hermes gateway status`; `~/.hermes/logs/vector-bridge.log`. Logger is `hermes_plugins.vector_platform.adapter`. |

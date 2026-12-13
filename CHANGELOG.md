@@ -7,22 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.3] — 2026-12-12
+
+Includes a new sidecar (`/new` on the picker, and Concord slash commands
+addressed to one bot). Re-run setup after update so the prebuilt refreshes,
+or let setup download `v0.6.3` assets from the Release.
+
 ### Added
 
 - **`/new [name]` on the Vector slash picker.** Kind 10304 now publishes
   `/new` with an optional session title. The sidecar forwards the original
   text (`/new`, `/new sprint planning`) and Hermes starts a fresh session.
-  In a Concord channel it runs only when the picker addresses this bot, the
-  text @mentions this bot, or the message replies to one of this bot's
-  messages. Rebuild the sidecar so the picker and the `bot` tag are current.
 
 ### Fixed
 
-- **Concord slash commands are no longer a room-wide broadcast.** `/approve`,
-  `/deny`, and `/new` — from the picker or typed — start a turn only when
-  Vector's `bot` tag names this bot, the text @mentions this bot, or the
-  message replies to one of this bot's messages. An untagged command in a
-  channel with two bots no longer runs on both.
+- **Several bots can share a Concord channel, and a slash command can be
+  aimed at one of them.** The picker tags the bot it is for. A typed command
+  targets one bot with `/command@Name` or `/command@npub` (no space), or by
+  replying to that bot's message. Untagged `/approve`, `/deny`, and `/new`
+  no longer run on every bot in the room.
 
 ## [0.6.2] — 2026-11-26
 
